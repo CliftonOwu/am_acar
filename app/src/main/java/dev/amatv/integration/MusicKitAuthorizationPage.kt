@@ -78,7 +78,7 @@ internal fun musicKitAuthorizationPage(
                 try {
                   var configuration = MusicKit.configure({
                     developerToken: $tokenLiteral,
-                    app: { name: 'AM for TV', build: $buildLiteral }
+                    app: { name: 'AM for Car', build: $buildLiteral }
                   });
                   Promise.resolve(configuration).then(function() {
                     console.info('MusicKit ready');

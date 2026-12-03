@@ -271,7 +271,7 @@ internal fun phoneMusicAuthorizationPage(developerToken: String, appBuild: Strin
           .catch(function(){sending=false;error();});
         }
         document.addEventListener('musickitloaded',function(){
-          try { Promise.resolve(MusicKit.configure({developerToken:${JSONObject.quote(developerToken)},app:{name:'AM for TV',build:${JSONObject.quote(appBuild)}}}))
+          try { Promise.resolve(MusicKit.configure({developerToken:${JSONObject.quote(developerToken)},app:{name:'AM for Car',build:${JSONObject.quote(appBuild)}}}))
           .then(function(){music=MusicKit.getInstance();button.disabled=false;button.textContent=${JSONObject.quote(button)};
             // The official library can consume an Apple redirect hash itself.
             // Never read/forward the fragment to logs, analytics or another origin.

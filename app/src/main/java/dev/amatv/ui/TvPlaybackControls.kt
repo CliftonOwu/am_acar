@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
@@ -218,6 +220,24 @@ internal fun TvPlaybackButton(
     }
 }
 
+/**
+ * Touch scrubbing for a panel that has no remote.
+ *
+ * A tap anywhere on the bar jumps straight to that position; the D-pad path
+ * (step / hold-to-accelerate) is untouched, and the gesture layer is only
+ * installed when the caller supplies a seek target. Taps below the minimum
+ * slop never reach here, so list scrolling around the bar is unaffected.
+ */
+private fun Modifier.seekByTap(durationMs: Long, onSeekTo: ((Long) -> Unit)?): Modifier =
+    if (onSeekTo == null || durationMs <= 0L) this
+    else pointerInput(durationMs) {
+        detectTapGestures { offset ->
+            val width = size.width.toFloat().coerceAtLeast(1f)
+            val fraction = (offset.x / width).coerceIn(0f, 1f)
+            onSeekTo((fraction * durationMs).toLong())
+        }
+    }
+
 /** Remote-only television scrubber: fixed track, thin playhead, following elapsed label. */
 @Composable
 internal fun TvPlaybackProgress(
@@ -225,9 +245,10 @@ internal fun TvPlaybackProgress(
     durationMs: Long,
     isFocused: Boolean,
     scrubPositionMs: Long?,
+    onSeekTo: ((Long) -> Unit)? = null,
 ) {
     if (LocalInterfaceStyle.current == InterfaceStyle.Classic) {
-        ClassicPlaybackProgress(positionState, durationMs, isFocused, scrubPositionMs)
+        ClassicPlaybackProgress(positionState, durationMs, isFocused, scrubPositionMs, onSeekTo)
         return
     }
     val second by remember(positionState, scrubPositionMs) {
@@ -237,7 +258,7 @@ internal fun TvPlaybackProgress(
         if (LocalFocusMotionStyle.current == FocusMotionStyle.Immediate) snap() else tween(150), label = "tv-progress-focus")
     val hasDuration = durationMs > 0L
     val duration = durationMs.coerceAtLeast(1L)
-    Column(Modifier.fillMaxWidth().automationId("player-progress").semantics { selected = isFocused }) {
+    Column(Modifier.fillMaxWidth().seekByTap(durationMs, onSeekTo).automationId("player-progress").semantics { selected = isFocused }) {
         Canvas(Modifier.fillMaxWidth().height(7.dp)) {
             val fraction = if (hasDuration) (positionState.value.toFloat() / duration).coerceIn(0f, 1f) else 0f
             val displayed = if (hasDuration) ((scrubPositionMs ?: positionState.value).toFloat() / duration).coerceIn(0f, 1f) else 0f
@@ -307,6 +328,7 @@ private fun ClassicPlaybackProgress(
     durationMs: Long,
     isFocused: Boolean,
     scrubPositionMs: Long?,
+    onSeekTo: ((Long) -> Unit)? = null,
 ) {
     val second by remember(positionState, scrubPositionMs) {
         derivedStateOf { (scrubPositionMs ?: positionState.value) / 1_000L }
@@ -319,7 +341,7 @@ private fun ClassicPlaybackProgress(
         if (immediate) snap() else tween(220, easing = MotionTokens.KaraokeLineEasing), label = "classic-progress-thumb")
     val hasDuration = durationMs > 0L
     val textAlpha = if (scrubPositionMs != null) 1f else if (isFocused) .95f else .60f
-    Column(Modifier.fillMaxWidth().automationId("player-progress").semantics { selected = isFocused }
+    Column(Modifier.fillMaxWidth().seekByTap(durationMs, onSeekTo).automationId("player-progress").semantics { selected = isFocused }
         .focusFrameTarget(isFocused && LocalFocusTargetsEnabled.current, "player-progress", 12.dp)
         .padding(vertical = 4.dp)) {
         Canvas(Modifier.fillMaxWidth().height(18.dp)) {

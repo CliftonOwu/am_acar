@@ -10,18 +10,32 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.sqrt
 
-/** Match the shipped area-based design scaling across Android TV density settings. */
+/**
+ * Canvas scaling for the browse shell.
+ *
+ * On a 16:9 panel this is identical to the shipped area formula, so Android TV
+ * renders exactly as before. Anything that is not 16:9 — a 1920x720 head unit,
+ * a 1024x600 dash display, a tablet in portrait — used to get a canvas shorter
+ * or wider than 960x540, which put cards and controls outside the panel; on a
+ * touch-only screen that means they cannot be reached at all. Fitting both axes
+ * keeps every target inside the visible area.
+ */
 @Composable
 internal fun TvBrowseViewport(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val scale = sqrt(constraints.maxWidth.toFloat() * constraints.maxHeight / (960f * 540f))
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val scale = if (width <= 0f || height <= 0f) 1f
+            else minOf(width / DesignWidthDp, height / DesignHeightDp).coerceIn(0.4f, 4f)
         CompositionLocalProvider(LocalDensity provides Density(scale, LocalDensity.current.fontScale)) {
             content()
         }
     }
 }
+
+private const val DesignWidthDp = 960f
+private const val DesignHeightDp = 540f
 
 /** Apple Music television photo proportions on a 960dp-wide canvas. */
 internal object BrowseTokens {

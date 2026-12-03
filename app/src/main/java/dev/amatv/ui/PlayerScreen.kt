@@ -973,6 +973,11 @@ fun PlayerScreen(
                         durationMs = track.durationMs,
                         isFocused = seekEnabled && navigationZone == PlayerNavigationZone.ProgressBar,
                         scrubPositionMs = if (isScrubbing) scrubPositionMs else null,
+                        // A car unit has no remote: tapping the bar jumps straight to
+                        // that point instead of holding the D-pad to scrub.
+                        onSeekTo = if (seekEnabled) {
+                            { target: Long -> onSeekBy(target - playbackPosition.value) }
+                        } else null,
                     )
                     Spacer(Modifier.height(if (classic) 8.dp else 8.5.dp))
                     Row(

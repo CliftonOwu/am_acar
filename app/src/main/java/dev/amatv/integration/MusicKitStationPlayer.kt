@@ -1046,7 +1046,7 @@ internal class MusicKitStationPlayer(private val context: Context) {
                 diagnostic('script_loaded');
                 try{
                   Promise.resolve(MusicKit.configure({developerToken:config.developer, storefrontId:config.storefront,
-                    app:{name:'AM for TV',build:config.build}}))
+                    app:{name:'AM for Car',build:config.build}}))
                   .then(function(instance){
                     music=instance || MusicKit.getInstance();
                     music.musicUserToken=config.user;
