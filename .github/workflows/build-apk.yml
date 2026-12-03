@@ -10,6 +10,11 @@ name: Build AM for Car APK
 # so a failure is readable without digging through the raw log.
 on:
   workflow_dispatch:
+    inputs:
+      ui_preview:
+        description: 'No Apple AAR at hand: build a UI-only preview from a stub TokenProvider (playback will not work)'
+        type: boolean
+        default: false
 
 jobs:
   apk:
@@ -99,14 +104,41 @@ jobs:
           ls -lh app/libs
 
       - name: Check MusicKit SDK
+        env:
+          UI_PREVIEW: ${{ inputs.ui_preview }}
         run: |
           set -u
           COUNT="$(ls -1 app/libs/*.aar 2>/dev/null | wc -l | tr -d ' ')"
           echo "::notice title=MusicKit AAR::found $COUNT aar file(s): $(ls app/libs 2>/dev/null | tr '\n' ' ')"
-          if [ "$COUNT" -eq 0 ]; then
-            echo "::error title=MusicKit SDK missing::app/libs contains no .aar. MusicKitTokenProvider.kt:3 imports com.apple.android.sdk.authentication.TokenProvider, so compilation cannot succeed without the official AAR. Download it from developer.apple.com/musickit/android and set the MUSICKIT_AUTH_AAR_BASE64 (and MUSICKIT_PLAYBACK_AAR_BASE64) secrets."
-            echo "SDK_MISSING=1" >> "$GITHUB_ENV"
+          if [ "$COUNT" -ne 0 ]; then
+            echo "Building the real app with the uploaded SDK."
+            exit 0
           fi
+          if [ "$UI_PREVIEW" = "true" ]; then
+            echo "No AAR, but the UI preview was requested. Generating a stub TokenProvider."
+            base=/tmp/stub-sdk
+            LIBS="$PWD/app/libs"
+            rm -rf "$base"
+            mkdir -p "$base/src/com/apple/android/sdk/authentication" "$base/classes" "$base/aar"
+            cat > "$base/src/com/apple/android/sdk/authentication/TokenProvider.java" <<'JAVA'
+          package com.apple.android.sdk.authentication;
+          public abstract class TokenProvider {
+              public abstract String getDeveloperToken();
+              public abstract String getUserToken();
+          }
+          JAVA
+            javac -d "$base/classes" "$base/src/com/apple/android/sdk/authentication/TokenProvider.java"
+            (cd "$base/classes" && jar cf "$base/aar/classes.jar" .)
+            cat > "$base/aar/AndroidManifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+          XML
+            (cd "$base/aar" && zip -q -r "$LIBS/musickitauth-stub.aar" .)
+            echo "::warning title=UI-only preview::Built against a stub TokenProvider. The MusicKit runtime is absent, so Apple Music playback cannot work in this APK."
+            echo "UI_PREVIEW_BUILD=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "::error title=MusicKit SDK missing::app/libs contains no .aar. MusicKitTokenProvider.kt:3 imports com.apple.android.sdk.authentication.TokenProvider, so compilation cannot succeed without the official AAR. Download it from developer.apple.com/musickit/android and set the MUSICKIT_AUTH_AAR_BASE64 (and MUSICKIT_PLAYBACK_AAR_BASE64) secrets. If you only want to check the touch/layout work, re-run with the ui_preview option ticked."
+          echo "SDK_MISSING=1" >> "$GITHUB_ENV"
 
       - name: Restore signing keystore
         env:
@@ -170,6 +202,10 @@ jobs:
         run: |
           mkdir -p dist-apk
           find app/build/outputs/apk -name '*.apk' -exec cp {} dist-apk/ \; 2>/dev/null || true
+          # Never let a stub-SDK preview pass for a working player.
+          if [ "${UI_PREVIEW_BUILD:-0}" = "1" ] && [ -f dist-apk/app-debug.apk ]; then
+            mv dist-apk/app-debug.apk dist-apk/AM-Car-UI-PREVIEW-no-playback.apk
+          fi
           ls -lh dist-apk build-logs 2>/dev/null || true
           echo "::notice title=Artifacts::$(ls -1 dist-apk 2>/dev/null | tr '\n' ' ') $(ls -1 build-logs 2>/dev/null | tr '\n' ' ')"
 
